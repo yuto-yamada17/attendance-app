@@ -38,4 +38,10 @@ class User extends Authenticatable
     {
         return $this->hasMany(AttendanceRequest::class, 'approved_by');
     }
+
+    // 管理者ユーザーかどうかを判定
+    public function getAdminStatusAttribute()
+    {
+        return $this->role === 'admin';
+    }
 }

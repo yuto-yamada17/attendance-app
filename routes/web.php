@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
 use App\Services\AdminAttendanceService;
 use Illuminate\Support\Facades\Auth;
+use App\Http\Controllers\AttendanceController;
 
 // トップページ
 Route::get('/', function () {
@@ -34,23 +35,6 @@ Route::post('/admin/logout', function (Request $request) {
     return redirect('/admin/login');
 });
 
-// 一般ユーザーの勤怠入力画面
-Route::get('/attendance', function (Request $request) {
-    $user = $request->user();
-
-    if ($user->role !== 'user') {
-        abort(403);
-    }
-
-    return view('user.attendance-register', [
-        'user' => $user,
-        'formattedDate' => now()->format('Y年m月d日'),
-        'formattedTime' => now()->format('H:i'),
-    ]);
-})
-    ->middleware('auth')
-    ->name('attendance.index');
-
 /// 管理者の勤怠一覧画面
 Route::get('/admin/attendance/list', function (Request $request, AdminAttendanceService $service) {
     if ($request->user()->role !== 'admin') {
@@ -64,3 +48,14 @@ Route::get('/admin/attendance/list', function (Request $request, AdminAttendance
 })
     ->middleware('auth')
     ->name('admin.attendance.list');
+
+// 一般ユーザーの勤怠打刻
+Route::middleware('auth')->group(function () {
+    // 勤怠登録画面
+    Route::get('/attendance', [AttendanceController::class, 'index'])
+        ->name('attendance.index');
+
+    // 勤怠打刻処理
+    Route::post('/attendance', [AttendanceController::class, 'store'])
+        ->name('attendance.store');
+});

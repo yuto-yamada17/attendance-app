@@ -21,11 +21,62 @@ class AdminAttendanceService
         // 一般ユーザー一覧
         $users = User::where('role', 'user')->get();
 
-        // 対象日の勤怠記録
-        $attendanceRecords = Attendance::whereDate(
-            'date',
-            $date->toDateString()
-        )->get();
+        // 対象日の勤怠記録と休憩情報
+        $attendanceRecords = Attendance::with('breaktimes')
+            ->whereDate('date', $date->toDateString())
+            ->get();
+
+        // 休憩合計時間と労働時間を計算
+        foreach ($attendanceRecords as $attendance) {
+            $breakSeconds = 0;
+
+            // 休憩時間を合計
+            foreach ($attendance->breaktimes as $breaktime) {
+                if (!$breaktime->break_start) {
+                    continue;
+                }
+
+                $breakStart = Carbon::parse(
+                    $date->toDateString() . ' ' . $breaktime->break_start
+                );
+
+                $breakEnd = $breaktime->break_end
+                    ? Carbon::parse($date->toDateString() . ' ' . $breaktime->break_end)
+                    : ($date->isToday() ? now() : null);
+
+                if ($breakEnd) {
+                    $breakSeconds += max(
+                        0,
+                        $breakEnd->timestamp - $breakStart->timestamp
+                    );
+                }
+            }
+
+            // 休憩合計時間
+            $attendance->total_break_time = $this->formatTime($breakSeconds);
+
+            // 労働時間
+            $workSeconds = 0;
+
+            if ($attendance->clock_in) {
+                $clockIn = Carbon::parse(
+                    $date->toDateString() . ' ' . $attendance->clock_in
+                );
+
+                $clockOut = $attendance->clock_out
+                    ? Carbon::parse($date->toDateString() . ' ' . $attendance->clock_out)
+                    : ($date->isToday() ? now() : null);
+
+                if ($clockOut) {
+                    $workSeconds = max(
+                        0,
+                        $clockOut->timestamp - $clockIn->timestamp - $breakSeconds
+                    );
+                }
+            }
+
+            $attendance->total_time = $this->formatTime($workSeconds);
+        }
 
         return compact(
             'date',
@@ -33,6 +84,16 @@ class AdminAttendanceService
             'nextDay',
             'users',
             'attendanceRecords'
+        );
+    }
+
+    // 秒数を時間・分に変換
+    private function formatTime(int $seconds): string
+    {
+        return sprintf(
+            '%d:%02d',
+            intdiv($seconds, 3600),
+            intdiv($seconds % 3600, 60)
         );
     }
 }

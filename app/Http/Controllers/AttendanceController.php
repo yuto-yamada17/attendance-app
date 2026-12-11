@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use App\Models\Attendance;
+
+class AttendanceController extends Controller
+{
+    // 勤怠登録画面の表示
+    public function index(Request $request)
+    {
+        $user = $request->user();
+
+        // 一般ユーザー以外のアクセスを禁止
+        abort_unless($user->role === 'user', 403);
+
+        $now = now();
+
+        // 当日の勤怠情報を取得
+        $attendance = Attendance::where('user_id', $user->id)
+            ->whereDate('date', $now->toDateString())
+            ->with('breaktimes')
+            ->first();
+
+        // ステータスを判定
+        if (!$attendance) {
+            $status = '勤務外';
+        } elseif ($attendance->clock_out) {
+            $status = '退勤済';
+        } elseif ($attendance->breaktimes->contains(function ($breaktime) {
+            return !$breaktime->break_end;
+        })) {
+            $status = '休憩中';
+        } else {
+            $status = '出勤中';
+        }
+
+        $user->attendance_status = $status;
+
+        return view('user.attendance-register', [
+            'user' => $user,
+            'formattedDate' => $now->format('Y年m月d日'),
+            'formattedTime' => $now->format('H:i'),
+        ]);
+    }
+
+    // 勤怠打刻処理
+    public function store(Request $request)
+    {
+        $request->validate([
+            'action' => 'required|in:clock_in,break_in,break_out,clock_out',
+        ]);
+
+        $user = $request->user();
+
+        // 一般ユーザー以外のアクセスを禁止
+        abort_unless($user->role === 'user', 403);
+
+        $now = now();
+
+        // 当日の勤怠情報を取得
+        $attendance = Attendance::where('user_id', $user->id)
+            ->whereDate('date', $now->toDateString())
+            ->first();
+
+        // 未終了の休憩を取得
+        $breaktime = $attendance
+            ? $attendance->breaktimes()->whereNull('break_end')->latest('id')->first()
+            : null;
+
+        switch ($request->action) {
+            case 'clock_in':
+                if ($attendance) {
+                    throw ValidationException::withMessages([
+                        'action' => '出勤打刻は1日1回までです。',
+                    ]);
+                }
+
+                Attendance::create([
+                    'user_id' => $user->id,
+                    'date' => $now->toDateString(),
+                    'clock_in' => $now->format('H:i:s'),
+                ]);
+                break;
+
+            case 'break_in':
+                if (!$attendance || $attendance->clock_out || $breaktime) {
+                    throw ValidationException::withMessages([
+                        'action' => '現在は休憩開始できません。',
+                    ]);
+                }
+
+                $attendance->breaktimes()->create([
+                    'break_start' => $now->format('H:i:s'),
+                ]);
+                break;
+
+            case 'break_out':
+                if (!$attendance || $attendance->clock_out || !$breaktime) {
+                    throw ValidationException::withMessages([
+                        'action' => '現在は休憩終了できません。',
+                    ]);
+                }
+
+                $breaktime->update([
+                    'break_end' => $now->format('H:i:s'),
+                ]);
+                break;
+
+            case 'clock_out':
+                if (!$attendance || $attendance->clock_out || $breaktime) {
+                    throw ValidationException::withMessages([
+                        'action' => '現在は退勤できません。',
+                    ]);
+                }
+
+                $attendance->update([
+                    'clock_out' => $now->format('H:i:s'),
+                ]);
+                break;
+        }
+
+        return redirect()->route('attendance.index');
+    }
+}

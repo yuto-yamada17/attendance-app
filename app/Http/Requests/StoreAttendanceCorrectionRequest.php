@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
+use Carbon\Carbon;
+
+class StoreAttendanceCorrectionRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user() !== null
+            && $this->user()->role === 'user';
+    }
+
+    // バリデーションルール
+    public function rules(): array
+    {
+        return [
+            'new_clock_in' => ['required', 'date_format:H:i'],
+            'new_clock_out' => ['required', 'date_format:H:i', 'after:new_clock_in'],
+
+            'new_break_in' => ['nullable', 'array'],
+            'new_break_in.*' => ['nullable', 'date_format:H:i', 'required_with:new_break_out.*'],
+
+            'new_break_out' => ['nullable', 'array'],
+            'new_break_out.*' => ['nullable', 'date_format:H:i', 'required_with:new_break_in.*'],
+
+            'comment' => ['required', 'string', 'max:255'],
+        ];
+    }
+
+    // エラーメッセージ
+    public function messages(): array
+    {
+        return [
+            'new_clock_in.required' => '出勤時間もしくは退勤時間が不適切な値です。',
+            'new_clock_in.date_format' => '出勤時間もしくは退勤時間が不適切な値です。',
+            'new_clock_out.required' => '出勤時間もしくは退勤時間が不適切な値です。',
+            'new_clock_out.date_format' => '出勤時間もしくは退勤時間が不適切な値です。',
+            'new_clock_out.after' => '出勤時間もしくは退勤時間が不適切な値です。',
+
+            'new_break_in.*.date_format' => '休憩時間が不適切な値です。',
+            'new_break_out.*.date_format' => '休憩時間もしくは退勤時間が不適切な値です。',
+
+            'comment.required' => '備考を記入してください。',
+        ];
+    }
+
+    // 時刻の前後関係を確認
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function ($validator) {
+            // 基本のバリデーションに失敗している場合は終了
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $clockIn = Carbon::createFromFormat('H:i', $this->input('new_clock_in'));
+            $clockOut = Carbon::createFromFormat('H:i', $this->input('new_clock_out'));
+
+            // 休憩時間を確認
+            foreach ($this->input('new_break_in', []) as $index => $breakIn) {
+                $breakOut = $this->input('new_break_out.' . $index);
+
+                // 空欄の休憩行は対象外
+                if (!$breakIn && !$breakOut) {
+                    continue;
+                }
+
+                $start = Carbon::createFromFormat('H:i', $breakIn);
+                $end = Carbon::createFromFormat('H:i', $breakOut);
+
+                // 休憩は勤務時間内でなければならない
+                if ($start->lessThan($clockIn) || $start->greaterThanOrEqualTo($clockOut)) {
+                    $validator->errors()->add(
+                        'new_break_in.' . $index,
+                        '休憩時間が不適切な値です。'
+                    );
+                }
+
+                if ($end->lessThanOrEqualTo($start) || $end->greaterThan($clockOut)) {
+                    $validator->errors()->add(
+                        'new_break_out.' . $index,
+                        '休憩時間もしくは退勤時間が不適切な値です。'
+                    );
+                }
+            }
+        });
+    }
+}

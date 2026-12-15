@@ -12,8 +12,8 @@ return new class extends Migration
         Schema::create('attendance_requests', function (Blueprint $table) {
             $table->id();
             $table->foreignId('attendance_id')->constrained()->onDelete('cascade');
-            $table->datetime('clock_in')->nullable();
-            $table->datetime('clock_out')->nullable();
+            $table->time('clock_in')->nullable();
+            $table->time('clock_out')->nullable();
             $table->string('comment', 255)->nullable();
             $table->unsignedTinyInteger('status')->default(0);
             $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();

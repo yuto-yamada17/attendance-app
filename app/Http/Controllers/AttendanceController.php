@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use App\Models\Attendance;
+use App\Services\AttendanceService;
 
 class AttendanceController extends Controller
 {
@@ -123,5 +124,62 @@ class AttendanceController extends Controller
         }
 
         return redirect()->route('attendance.index');
+    }
+
+    // 勤怠一覧画面の表示
+    public function list(Request $request, AttendanceService $service)
+    {
+        $user = $request->user();
+
+        // 一般ユーザー以外のアクセスを禁止
+        abort_unless($user->role === 'user', 403);
+
+        // 年月パラメータのバリデーション
+        $request->validate([
+            'date' => 'nullable|date_format:Y-m',
+        ]);
+
+        // 表示対象の年月
+        $date = \Carbon\Carbon::createFromFormat(
+            'Y-m',
+            $request->query('date', now()->format('Y-m'))
+        )->startOfMonth();
+
+        // 前月・翌月
+        $previousMonth = $date->copy()->subMonth()->format('Y-m');
+        $nextMonth = $date->copy()->addMonth()->format('Y-m');
+
+        // 勤怠情報を取得
+        $formattedAttendanceRecords = $service->getAttendanceList(
+            $user->id,
+            $date
+        );
+
+        return view('user.user-attendance-list', [
+            'date' => $date,
+            'previousMonth' => $previousMonth,
+            'nextMonth' => $nextMonth,
+            'formattedAttendanceRecords' => $formattedAttendanceRecords,
+        ]);
+    }
+
+    // 勤怠詳細画面の表示
+    public function show(Request $request, int $id, AttendanceService $service)
+    {
+        $user = $request->user();
+
+        // 一般ユーザー以外のアクセスを禁止
+        abort_unless($user->role === 'user', 403);
+
+        // 勤怠詳細データを取得
+        $data = $service->getAttendanceDetail($user->id, $id);
+
+        // 自分の勤怠情報でなければ404
+        abort_if($data === null, 404);
+
+        return view('user.user-detail', [
+            'user' => $user,
+            'data' => $data,
+        ]);
     }
 }

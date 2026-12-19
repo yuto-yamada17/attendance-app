@@ -11,7 +11,7 @@ class StoreAttendanceCorrectionRequest extends FormRequest
     public function authorize(): bool
     {
         return $this->user() !== null
-            && $this->user()->role === 'user';
+            && in_array($this->user()->role, ['user', 'admin']);
     }
 
     // バリデーションルール
@@ -73,7 +73,7 @@ class StoreAttendanceCorrectionRequest extends FormRequest
                 $end = Carbon::createFromFormat('H:i', $breakOut);
 
                 // 休憩は勤務時間内でなければならない
-                if ($start->lessThan($clockIn) || $start->greaterThanOrEqualTo($clockOut)) {
+                if ($start->lessThan($clockIn) || $start->greaterThan($clockOut)) {
                     $validator->errors()->add(
                         'new_break_in.' . $index,
                         '休憩時間が不適切な値です。'

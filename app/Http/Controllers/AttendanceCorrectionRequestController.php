@@ -12,17 +12,59 @@ use Carbon\Carbon;
 
 class AttendanceCorrectionRequestController extends Controller
 {
-    // 勤怠修正申請を保存
+    // 勤怠修正申請・管理者による直接修正
     public function store(StoreAttendanceCorrectionRequest $request, int $id)
     {
         $user = $request->user();
+        $validated = $request->validated();
 
-        // 対象の勤怠情報を取得
+        // 管理者の場合は直接修正
+        if ($user->role === 'admin') {
+
+            DB::transaction(function () use ($id, $validated) {
+
+                // 対象の勤怠情報をロックして取得
+                $attendance = Attendance::with('breaktimes')
+                    ->lockForUpdate()
+                    ->findOrFail($id);
+
+                // 勤怠情報を直接更新
+                $attendance->update([
+                    'clock_in' => $validated['new_clock_in'],
+                    'clock_out' => $validated['new_clock_out'],
+                    'comment' => $validated['comment'],
+                ]);
+
+                // 既存の休憩情報を削除
+                $attendance->breaktimes()->delete();
+
+                // 新しい休憩情報を保存
+                foreach ($validated['new_break_in'] ?? [] as $index => $breakIn) {
+                    $breakOut = $validated['new_break_out'][$index] ?? null;
+
+                    if (!$breakIn && !$breakOut) {
+                        continue;
+                    }
+
+                    $attendance->breaktimes()->create([
+                        'break_start' => $breakIn,
+                        'break_end' => $breakOut,
+                    ]);
+                }
+            });
+
+            return redirect()->route('admin.attendance.detail', [
+                'id' => $id,
+            ]);
+        }
+
+        // 一般ユーザー以外のアクセスを禁止
+        abort_unless($user->role === 'user', 403);
+
+        // 自分の勤怠情報を取得
         $attendance = Attendance::where('user_id', $user->id)
             ->where('id', $id)
             ->firstOrFail();
-
-        $validated = $request->validated();
 
         DB::transaction(function () use ($attendance, $validated) {
 

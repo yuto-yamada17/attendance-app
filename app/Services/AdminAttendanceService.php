@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\User;
-use App\Models\Attendance;
 use Carbon\Carbon;
 
 class AdminAttendanceService
@@ -18,19 +17,25 @@ class AdminAttendanceService
         $previousDay = $date->copy()->subDay()->format('Y-m-d');
         $nextDay = $date->copy()->addDay()->format('Y-m-d');
 
-        // 一般ユーザー一覧
-        $users = User::where('role', 'user')->get();
-
-        // 対象日の勤怠記録と休憩情報
-        $attendanceRecords = Attendance::with('breaktimes')
-            ->whereDate('date', $date->toDateString())
+        // 一般ユーザーと対象日の勤怠・休憩情報を取得
+        $users = User::where('role', 'user')
+            ->with([
+                'attendances' => function ($query) use ($date) {
+                    $query->whereDate('date', $date->toDateString())
+                        ->with('breaktimes');
+                }
+            ])
             ->get();
+
+        // 勤怠記録をまとめる
+        $attendanceRecords = $users->flatMap(function ($user) {
+            return $user->attendances;
+        });
 
         // 休憩合計時間と労働時間を計算
         foreach ($attendanceRecords as $attendance) {
             $breakSeconds = 0;
 
-            // 休憩時間を合計
             foreach ($attendance->breaktimes as $breaktime) {
                 if (!$breaktime->break_start) {
                     continue;
@@ -52,10 +57,8 @@ class AdminAttendanceService
                 }
             }
 
-            // 休憩合計時間
             $attendance->total_break_time = $this->formatTime($breakSeconds);
 
-            // 労働時間
             $workSeconds = 0;
 
             if ($attendance->clock_in) {

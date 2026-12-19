@@ -2,11 +2,11 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
-use App\Services\AdminAttendanceService;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AttendanceCorrectionRequestController;
+use App\Http\Controllers\AdminAttendanceController;
 
 // トップページ
 Route::get('/', function () {
@@ -16,8 +16,7 @@ Route::get('/', function () {
 // 管理者ログイン画面
 Route::get('/admin/login', function () {
     return view('admin.admin-login');
-})
-    ->name('admin.login');
+})->name('admin.login');
 
 // 管理者ログイン処理
 Route::post('/admin/login', [AuthenticatedSessionController::class, 'store'])
@@ -32,24 +31,29 @@ Route::post('/admin/logout', function (Request $request) {
     $request->session()->regenerateToken();
 
     return redirect('/admin/login');
-});
+})->name('admin.logout');
 
-/// 管理者の勤怠一覧画面
-Route::get('/admin/attendance/list', function (Request $request, AdminAttendanceService $service) {
-    if ($request->user()->role !== 'admin') {
-        abort(403);
-    }
-
-    return view(
-        'admin.admin-attendance-list',
-        $service->getAttendanceList($request->query('date'))
-    );
-})
-    ->middleware('auth')
-    ->name('admin.attendance.list');
-
-// 一般ユーザーの勤怠打刻
+// ログイン必須のルート
 Route::middleware('auth')->group(function () {
+
+    // 管理者専用
+    Route::prefix('admin')->name('admin.')->group(function () {
+
+        // 日次勤怠一覧画面
+        Route::get('/attendance/list', [AdminAttendanceController::class, 'index'])
+            ->name('attendance.list');
+
+        // 勤怠詳細画面
+        Route::get('/attendance/{id}', [AdminAttendanceController::class, 'show'])
+            ->name('attendance.detail');
+
+        // 勤怠の直接修正
+        Route::patch('/attendance/{id}', [AdminAttendanceController::class, 'update'])
+            ->name('attendance.update');
+    });
+
+    // 一般ユーザーの勤怠機能
+
     // 勤怠登録画面
     Route::get('/attendance', [AttendanceController::class, 'index'])
         ->name('attendance.index');
@@ -75,8 +79,6 @@ Route::middleware('auth')->group(function () {
         ->name('attendance.correction.list');
 
     // 修正申請詳細画面
-    Route::get('/application/{id}', [
-        AttendanceCorrectionRequestController::class,
-        'show'
-    ])->name('attendance.correction.detail');
+    Route::get('/application/{id}', [AttendanceCorrectionRequestController::class, 'show'])
+        ->name('attendance.correction.detail');
 });

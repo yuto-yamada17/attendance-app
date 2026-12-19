@@ -163,18 +163,22 @@ class AttendanceController extends Controller
         ]);
     }
 
-    // 勤怠詳細画面の表示
     public function show(Request $request, int $id, AttendanceService $service)
     {
         $user = $request->user();
 
-        // 一般ユーザー以外のアクセスを禁止
+        // 管理者の場合
+        if ($user->role === 'admin') {
+            return redirect()->route('admin.attendance.detail', [
+                'id' => $id,
+            ]);
+        }
+
+        // 一般ユーザーの場合
         abort_unless($user->role === 'user', 403);
 
-        // 勤怠詳細データを取得
         $data = $service->getAttendanceDetail($user->id, $id);
 
-        // 自分の勤怠情報でなければ404
         abort_if($data === null, 404);
 
         return view('user.user-detail', [

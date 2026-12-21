@@ -163,6 +163,7 @@ class AttendanceController extends Controller
         ]);
     }
 
+    //勤怠詳細の表示
     public function show(Request $request, int $id, AttendanceService $service)
     {
         $user = $request->user();

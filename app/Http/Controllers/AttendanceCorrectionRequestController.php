@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
+use App\Http\Controllers\AdminCorrectionRequestController;
 
 class AttendanceCorrectionRequestController extends Controller
 {
@@ -112,6 +113,11 @@ class AttendanceCorrectionRequestController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
+
+        // 管理者の場合は管理者用Controllerに処理を引き継ぐ
+        if ($user->role === 'admin') {
+            return app(AdminCorrectionRequestController::class)->index($request);
+        }
 
         // 一般ユーザー以外のアクセスを禁止
         abort_unless($user->role === 'user', 403);

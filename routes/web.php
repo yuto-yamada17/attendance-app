@@ -7,6 +7,8 @@ use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AttendanceCorrectionRequestController;
 use App\Http\Controllers\AdminAttendanceController;
+use App\Http\Controllers\AdminStaffController;
+use App\Http\Controllers\AdminCorrectionRequestController;
 
 // トップページ
 Route::get('/', function () {
@@ -50,7 +52,23 @@ Route::middleware('auth')->group(function () {
         // 勤怠の直接修正
         Route::patch('/attendance/{id}', [AdminAttendanceController::class, 'update'])
             ->name('attendance.update');
+
+        // スタッフ一覧画面
+        Route::get('/staff/list', [AdminStaffController::class, 'index'])
+            ->name('staff.list');
+
+        // スタッフ別月次勤怠一覧画面
+        Route::get('/attendance/staff/{id}', [AdminStaffController::class, 'show'])
+            ->name('staff.attendance.monthly');
     });
+
+    // 管理者の修正申請詳細画面
+    Route::get('/stamp_correction_request/approve/{id}', [AdminCorrectionRequestController::class, 'show'])
+        ->name('admin.correction.approve.detail');
+
+    // 管理者の修正申請承認処理
+    Route::post('/stamp_correction_request/approve/{id}', [AdminCorrectionRequestController::class, 'approve'])
+        ->name('admin.correction.approve');
 
     // 一般ユーザーの勤怠機能
 
@@ -66,19 +84,25 @@ Route::middleware('auth')->group(function () {
     Route::get('/attendance/list', [AttendanceController::class, 'list'])
         ->name('attendance.list');
 
+    // 勤怠詳細画面へのリダイレクト
+    Route::get('/attendance/{id}', function ($id) {
+        return redirect()->route('attendance.detail', ['id' => $id]);
+    });
+
+
     // 勤怠詳細画面
-    Route::get('/attendance/{id}', [AttendanceController::class, 'show'])
+    Route::get('/attendance/detail/{id}', [AttendanceController::class, 'show'])
         ->name('attendance.detail');
 
     // 勤怠修正申請処理
     Route::post('/attendance/{id}', [AttendanceCorrectionRequestController::class, 'store'])
         ->name('attendance.correction.store');
 
-    // 修正申請一覧画面
+    // 修正申請一覧画面（一般ユーザー・管理者共通）
     Route::get('/stamp_correction_request/list', [AttendanceCorrectionRequestController::class, 'index'])
         ->name('attendance.correction.list');
 
-    // 修正申請詳細画面
+    // 一般ユーザーの修正申請詳細画面
     Route::get('/application/{id}', [AttendanceCorrectionRequestController::class, 'show'])
         ->name('attendance.correction.detail');
 });

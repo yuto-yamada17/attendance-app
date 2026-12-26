@@ -72,14 +72,17 @@ class StoreAttendanceCorrectionRequest extends FormRequest
                 $start = Carbon::createFromFormat('H:i', $breakIn);
                 $end = Carbon::createFromFormat('H:i', $breakOut);
 
-                // 休憩は勤務時間内でなければならない
+                // 休憩開始時間を確認
                 if ($start->lessThan($clockIn) || $start->greaterThan($clockOut)) {
                     $validator->errors()->add(
                         'new_break_in.' . $index,
                         '休憩時間が不適切な値です。'
                     );
+
+                    continue;
                 }
 
+                // 休憩終了時間を確認
                 if ($end->lessThanOrEqualTo($start) || $end->greaterThan($clockOut)) {
                     $validator->errors()->add(
                         'new_break_out.' . $index,

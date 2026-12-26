@@ -85,12 +85,17 @@ Route::middleware('auth')->group(function () {
         ->name('attendance.list');
 
     // 勤怠詳細画面へのリダイレクト
-    Route::get('/attendance/{id}', function ($id) {
+    Route::get('/attendance/{id}', function (Request $request, $id) {
+        if ($request->user()->role === 'admin') {
+            return redirect()->route('admin.attendance.detail', ['id' => $id]);
+        }
+
+        abort_unless($request->user()->role === 'user', 403);
+
         return redirect()->route('attendance.detail', ['id' => $id]);
     });
 
-
-    // 勤怠詳細画面
+    // 一般ユーザーの勤怠詳細画面
     Route::get('/attendance/detail/{id}', [AttendanceController::class, 'show'])
         ->name('attendance.detail');
 

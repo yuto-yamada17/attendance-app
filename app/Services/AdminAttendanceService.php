@@ -7,7 +7,12 @@ use Carbon\Carbon;
 
 class AdminAttendanceService
 {
-    // 管理者の勤怠一覧を取得
+    /**
+     * 指定日の全スタッフの勤怠情報と勤務時間を取得する
+     *
+     * @param string|null $targetDate 取得対象の日付（Y-m-d形式、省略時は当日）
+     * @return array 日付、前日・翌日、スタッフ一覧、勤怠記録を含む配列
+     */
     public function getAttendanceList(?string $targetDate = null): array
     {
         $date = Carbon::parse($targetDate ?? today()->toDateString());
@@ -28,26 +33,36 @@ class AdminAttendanceService
             return $user->attendances;
         });
 
-        foreach ($attendanceRecords as $attendance) {
-            $breakSeconds = 0;
+        $now = now();
+        $dateString = $date->toDateString();
+        $isToday = $date->isToday();
 
-            foreach ($attendance->breaktimes as $breaktime) {
+        $attendanceRecords = $attendanceRecords->map(function ($attendance) use (
+            $now,
+            $dateString,
+            $isToday
+        ) {
+            $breakSeconds = $attendance->breaktimes->sum(function ($breaktime) use (
+                $now,
+                $dateString,
+                $isToday
+            ) {
                 if (!$breaktime->break_start) {
-                    continue;
+                    return 0;
                 }
 
                 $breakStart = Carbon::parse(
-                    $date->toDateString() . ' ' . $breaktime->break_start
+                    $dateString . ' ' . $breaktime->break_start
                 );
 
                 $breakEnd = $breaktime->break_end
-                    ? Carbon::parse($date->toDateString() . ' ' . $breaktime->break_end)
-                    : ($date->isToday() ? now() : null);
+                    ? Carbon::parse($dateString . ' ' . $breaktime->break_end)
+                    : ($isToday ? $now : null);
 
-                if ($breakEnd) {
-                    $breakSeconds += max(0, $breakEnd->timestamp - $breakStart->timestamp);
-                }
-            }
+                return $breakEnd
+                    ? max(0, $breakEnd->timestamp - $breakStart->timestamp)
+                    : 0;
+            });
 
             $attendance->total_break_time = $this->formatTime($breakSeconds);
 
@@ -55,12 +70,12 @@ class AdminAttendanceService
 
             if ($attendance->clock_in) {
                 $clockIn = Carbon::parse(
-                    $date->toDateString() . ' ' . $attendance->clock_in
+                    $dateString . ' ' . $attendance->clock_in
                 );
 
                 $clockOut = $attendance->clock_out
-                    ? Carbon::parse($date->toDateString() . ' ' . $attendance->clock_out)
-                    : ($date->isToday() ? now() : null);
+                    ? Carbon::parse($dateString . ' ' . $attendance->clock_out)
+                    : ($isToday ? $now : null);
 
                 if ($clockOut) {
                     $workSeconds = max(
@@ -71,7 +86,9 @@ class AdminAttendanceService
             }
 
             $attendance->total_time = $this->formatTime($workSeconds);
-        }
+
+            return $attendance;
+        });
 
         return compact(
             'date',
@@ -82,7 +99,12 @@ class AdminAttendanceService
         );
     }
 
-    // 秒数を時間・分に変換
+    /**
+     * 秒数を時間と分の形式に変換する
+     *
+     * @param int $seconds 秒数
+     * @return string 時間と分を表す文字列（H:MM形式）
+     */
     private function formatTime(int $seconds): string
     {
         return sprintf(
@@ -92,7 +114,13 @@ class AdminAttendanceService
         );
     }
 
-    // スタッフ別月次勤怠一覧を取得
+    /**
+     * 指定スタッフの月次勤怠情報と勤務時間を取得する
+     *
+     * @param User $staff 対象スタッフ
+     * @param string|null $targetMonth 取得対象の年月（Y-m形式、省略時は当月）
+     * @return array 対象年月、前月・翌月、月次勤怠記録を含む配列
+     */
     public function getMonthlyAttendance(User $staff, ?string $targetMonth = null): array
     {
         $month = Carbon::createFromFormat(
@@ -109,25 +137,31 @@ class AdminAttendanceService
             ->orderBy('date')
             ->get();
 
-        foreach ($attendances as $attendance) {
-            $date = Carbon::parse($attendance->date)->toDateString();
-            $breakSeconds = 0;
+        $today = today()->toDateString();
+        $now = now();
 
-            foreach ($attendance->breaktimes as $breaktime) {
+        $attendances = $attendances->map(function ($attendance) use ($today, $now) {
+            $date = Carbon::parse($attendance->date)->toDateString();
+
+            $breakSeconds = $attendance->breaktimes->sum(function ($breaktime) use (
+                $date,
+                $today,
+                $now
+            ) {
                 if (!$breaktime->break_start) {
-                    continue;
+                    return 0;
                 }
 
                 $start = Carbon::parse("$date {$breaktime->break_start}");
 
                 $end = $breaktime->break_end
                     ? Carbon::parse("$date {$breaktime->break_end}")
-                    : ($date === today()->toDateString() ? now() : null);
+                    : ($date === $today ? $now : null);
 
-                if ($end) {
-                    $breakSeconds += max(0, $end->timestamp - $start->timestamp);
-                }
-            }
+                return $end
+                    ? max(0, $end->timestamp - $start->timestamp)
+                    : 0;
+            });
 
             $workSeconds = 0;
 
@@ -136,7 +170,7 @@ class AdminAttendanceService
 
                 $end = $attendance->clock_out
                     ? Carbon::parse("$date {$attendance->clock_out}")
-                    : ($date === today()->toDateString() ? now() : null);
+                    : ($date === $today ? $now : null);
 
                 if ($end) {
                     $workSeconds = max(
@@ -148,7 +182,9 @@ class AdminAttendanceService
 
             $attendance->total_break_time = $this->formatTime($breakSeconds);
             $attendance->total_time = $this->formatTime($workSeconds);
-        }
+
+            return $attendance;
+        });
 
         $formattedAttendanceRecords = $attendances->map(function ($attendance) {
             return [

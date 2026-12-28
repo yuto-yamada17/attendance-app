@@ -5,11 +5,18 @@ namespace App\Http\Controllers;
 use App\Models\AttendanceRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 
 class AdminCorrectionRequestController extends Controller
 {
-    // 修正申請一覧
-    public function index(Request $request)
+    /**
+     * 管理者用の勤怠修正申請一覧画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @return View 勤怠修正申請一覧画面
+     */
+    public function index(Request $request): View
     {
         abort_unless($request->user()->role === 'admin', 403);
 
@@ -25,8 +32,14 @@ class AdminCorrectionRequestController extends Controller
         return view('admin.admin-application-list', compact('applications'));
     }
 
-    // 修正申請詳細
-    public function show(Request $request, $id)
+    /**
+     * 指定された勤怠修正申請の詳細画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @param int $id 勤怠修正申請ID
+     * @return View 勤怠修正申請詳細画面
+     */
+    public function show(Request $request, int $id): View
     {
         abort_unless($request->user()->role === 'admin', 403);
 
@@ -45,14 +58,20 @@ class AdminCorrectionRequestController extends Controller
         ));
     }
 
-    // 修正申請の承認
-    public function approve(Request $request, $id)
+    /**
+     * 勤怠修正申請を承認し、勤怠情報と休憩情報に反映する
+     *
+     * @param Request $request HTTPリクエスト
+     * @param int $id 勤怠修正申請ID
+     * @return RedirectResponse 承認申請一覧画面へのリダイレクト
+     */
+    public function approve(Request $request, int $id): RedirectResponse
     {
         abort_unless($request->user()->role === 'admin', 403);
 
         DB::transaction(function () use ($request, $id) {
             $application = AttendanceRequest::with([
-                'attendance',
+                'attendance.user',
                 'breaktimes',
             ])->findOrFail($id);
 
@@ -71,12 +90,12 @@ class AdminCorrectionRequestController extends Controller
 
             $attendance->breaktimes()->delete();
 
-            foreach ($application->breaktimes as $breaktime) {
+            $application->breaktimes->each(function ($breaktime) use ($attendance) {
                 $attendance->breaktimes()->create([
                     'break_start' => $breaktime->break_start,
                     'break_end' => $breaktime->break_end,
                 ]);
-            }
+            });
 
             $application->update([
                 'status' => 1,

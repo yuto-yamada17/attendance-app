@@ -1,0 +1,291 @@
+[1mdiff --git a/app/Http/Controllers/AdminCorrectionRequestController.php b/app/Http/Controllers/AdminCorrectionRequestController.php[m
+[1mindex f4b8c70..137a800 100644[m
+[1m--- a/app/Http/Controllers/AdminCorrectionRequestController.php[m
+[1m+++ b/app/Http/Controllers/AdminCorrectionRequestController.php[m
+[36m@@ -2,89 +2,226 @@[m
+ [m
+ namespace App\Http\Controllers;[m
+ [m
+[32m+[m[32muse App\Http\Requests\StoreAttendanceCorrectionRequest;[m
+[32m+[m[32muse App\Models\Attendance;[m
+ use App\Models\AttendanceRequest;[m
+ use Illuminate\Http\Request;[m
+ use Illuminate\Support\Facades\DB;[m
+[32m+[m[32muse Illuminate\Validation\ValidationException;[m
+[32m+[m[32muse Carbon\Carbon;[m
+[32m+[m[32muse App\Http\Controllers\AdminCorrectionRequestController;[m
+[32m+[m[32muse Illuminate\Contracts\View\View;[m
+[32m+[m[32muse Illuminate\Http\RedirectResponse;[m
+ [m
+[31m-class AdminCorrectionRequestController extends Controller[m
+[32m+[m[32mclass AttendanceCorrectionRequestController extends Controller[m
+ {[m
+[31m-    // 修正申請一覧[m
+[31m-    public function index(Request $request)[m
+[32m+[m[32m    /**[m
+[32m+[m[32m     * 一般ユーザーの勤怠修正申請、または管理者による勤怠情報の直接修正を行う[m
+[32m+[m[32m     *[m
+[32m+[m[32m     * @param StoreAttendanceCorrectionRequest $request 勤怠修正申請の入力リクエスト[m
+[32m+[m[32m     * @param int $id 修正対象の勤怠ID[m
+[32m+[m[32m     * @return RedirectResponse 勤怠詳細画面へのリダイレクト[m
+[32m+[m[32m     */[m
+[32m+[m[32m    public function store(StoreAttendanceCorrectionRequest $request, int $id): RedirectResponse[m
+     {[m
+[31m-        abort_unless($request->user()->role === 'admin', 403);[m
+[32m+[m[32m        $user = $request->user();[m
+[32m+[m[32m        $validated = $request->validated();[m
+ [m
+[31m-        $applications = AttendanceRequest::with([[m
+[31m-            'attendance.user',[m
+[31m-        ])[m
+[31m-            ->whereHas('attendance.user', function ($query) {[m
+[31m-                $query->where('role', 'user');[m
+[31m-            })[m
+[31m-            ->latest()[m
+[31m-            ->get();[m
+[32m+[m[32m        // 管理者の場合は直接修正[m
+[32m+[m[32m        if ($user->role === 'admin') {[m
+ [m
+[31m-        return view('admin.admin-application-list', compact('applications'));[m
+[31m-    }[m
+[32m+[m[32m            DB::transaction(function () use ($id, $validated) {[m
+ [m
+[31m-    // 修正申請詳細[m
+[31m-    public function show(Request $request, $id)[m
+[31m-    {[m
+[31m-        abort_unless($request->user()->role === 'admin', 403);[m
+[32m+[m[32m                // 対象の勤怠情報をロックして取得[m
+[32m+[m[32m                $attendance = Attendance::with('breaktimes')[m
+[32m+[m[32m                    ->lockForUpdate()[m
+[32m+[m[32m                    ->findOrFail($id);[m
+ [m
+[31m-        $application = AttendanceRequest::with([[m
+[31m-            'attendance.user',[m
+[31m-            'breaktimes',[m
+[31m-        ])->findOrFail($id);[m
+[31m-[m
+[31m-        abort_unless($application->attendance->user->role === 'user', 403);[m
+[32m+[m[32m                // 勤怠情報を直接更新[m
+[32m+[m[32m                $attendance->update([[m
+[32m+[m[32m                    'clock_in' => $validated['new_clock_in'],[m
+[32m+[m[32m                    'clock_out' => $validated['new_clock_out'],[m
+[32m+[m[32m                    'comment' => $validated['comment'],[m
+[32m+[m[32m                ]);[m
+ [m
+[31m-        $user = $application->attendance->user;[m
+[32m+[m[32m                // 既存の休憩情報を削除[m
+[32m+[m[32m                $attendance->breaktimes()->delete();[m
+[32m+[m
+[32m+[m[32m                // 新しい休憩情報を保存[m
+[32m+[m[32m                collect($validated['new_break_in'] ?? [])[m
+[32m+[m[32m                    ->map(function ($breakIn, $index) use ($validated) {[m
+[32m+[m[32m                        return [[m
+[32m+[m[32m                            'break_start' => $breakIn,[m
+[32m+[m[32m                            'break_end' => $validated['new_break_out'][$index] ?? null,[m
+[32m+[m[32m                        ];[m
+[32m+[m[32m                    })[m
+[32m+[m[32m                    ->filter(function ($break) {[m
+[32m+[m[32m                        return $break['break_start'] || $break['break_end'];[m
+[32m+[m[32m                    })[m
+[32m+[m[32m                    ->each(function ($break) use ($attendance) {[m
+[32m+[m[32m                        $attendance->breaktimes()->create($break);[m
+[32m+[m[32m                    });[m
+[32m+[m[32m            });[m
+[32m+[m
+[32m+[m[32m            return redirect()->route('admin.attendance.detail', [[m
+[32m+[m[32m                'id' => $id,[m
+[32m+[m[32m            ]);[m
+[32m+[m[32m        }[m
+ [m
+[31m-        return view('admin.admin-application-detail', compact([m
+[31m-            'application',[m
+[31m-            'user'[m
+[31m-        ));[m
+[31m-    }[m
+[32m+[m[32m        // 一般ユーザー以外のアクセスを禁止[m
+[32m+[m[32m        abort_unless($user->role === 'user', 403);[m
+ [m
+[31m-    // 修正申請の承認[m
+[31m-    public function approve(Request $request, $id)[m
+[31m-    {[m
+[31m-        abort_unless($request->user()->role === 'admin', 403);[m
+[32m+[m[32m        // 自分の勤怠情報を取得[m
+[32m+[m[32m        $attendance = Attendance::where('user_id', $user->id)[m
+[32m+[m[32m            ->where('id', $id)[m
+[32m+[m[32m            ->firstOrFail();[m
+ [m
+[31m-        DB::transaction(function () use ($request, $id) {[m
+[31m-            $application = AttendanceRequest::with([[m
+[31m-                'attendance',[m
+[31m-                'breaktimes',[m
+[31m-            ])->findOrFail($id);[m
+[32m+[m[32m        DB::transaction(function () use ($attendance, $validated) {[m
+ [m
+[31m-            abort_unless($application->attendance->user->role === 'user', 403);[m
+[32m+[m[32m            // 勤怠情報をロックして取得[m
+[32m+[m[32m            $attendance = Attendance::where('id', $attendance->id)[m
+[32m+[m[32m                ->lockForUpdate()[m
+[32m+[m[32m                ->firstOrFail();[m
+ [m
+[31m-            if ($application->status !== 0) {[m
+[31m-                abort(403);[m
+[32m+[m[32m            // 承認待ち申請がある場合は拒否[m
+[32m+[m[32m            if ($attendance->attendanceRequests()->where('status', 0)->exists()) {[m
+[32m+[m[32m                throw ValidationException::withMessages([[m
+[32m+[m[32m                    'application' => '承認待ちのため修正できません。',[m
+[32m+[m[32m                ]);[m
+             }[m
+ [m
+[31m-            $attendance = $application->attendance;[m
+[31m-[m
+[31m-            $attendance->update([[m
+[31m-                'clock_in' => $application->clock_in,[m
+[31m-                'clock_out' => $application->clock_out,[m
+[32m+[m[32m            // 修正申請を保存[m
+[32m+[m[32m            $application = $attendance->attendanceRequests()->create([[m
+[32m+[m[32m                'clock_in' => $validated['new_clock_in'],[m
+[32m+[m[32m                'clock_out' => $validated['new_clock_out'],[m
+[32m+[m[32m                'comment' => $validated['comment'],[m
+[32m+[m[32m                'status' => 0,[m
+             ]);[m
+ [m
+[31m-            $attendance->breaktimes()->delete();[m
+[32m+[m[32m            // 申請用の休憩情報を保存[m
+[32m+[m[32m            collect($validated['new_break_in'] ?? [])[m
+[32m+[m[32m                ->map(function ($breakIn, $index) use ($validated) {[m
+[32m+[m[32m                    return [[m
+[32m+[m[32m                        'break_start' => $breakIn,[m
+[32m+[m[32m                        'break_end' => $validated['new_break_out'][$index] ?? null,[m
+[32m+[m[32m                    ];[m
+[32m+[m[32m                })[m
+[32m+[m[32m                ->filter(function ($break) {[m
+[32m+[m[32m                    return $break['break_start'] || $break['break_end'];[m
+[32m+[m[32m                })[m
+[32m+[m[32m                ->each(function ($break) use ($application) {[m
+[32m+[m[32m                    $application->breaktimes()->create($break);[m
+[32m+[m[32m                });[m
+[32m+[m[32m        });[m
+ [m
+[31m-            foreach ($application->breaktimes as $breaktime) {[m
+[31m-                $attendance->breaktimes()->create([[m
+[31m-                    'break_start' => $breaktime->break_start,[m
+[31m-                    'break_end' => $breaktime->break_end,[m
+[31m-                ]);[m
+[31m-            }[m
+[32m+[m[32m        return redirect()->route('attendance.detail', [[m
+[32m+[m[32m            'id' => $attendance->id,[m
+[32m+[m[32m        ]);[m
+[32m+[m[32m    }[m
+ [m
+[31m-            $application->update([[m
+[31m-                'status' => 1,[m
+[31m-                'approved_by' => $request->user()->id,[m
+[31m-                'approved_at' => now(),[m
+[31m-            ]);[m
+[32m+[m[32m    /**[m
+[32m+[m[32m     * ログインユーザーの勤怠修正申請一覧画面を表示する[m
+[32m+[m[32m     *[m
+[32m+[m[32m     * @param Request $request HTTPリクエスト[m
+[32m+[m[32m     * @return View 勤怠修正申請一覧画面[m
+[32m+[m[32m     */[m
+[32m+[m[32m    public function index(Request $request): View[m
+[32m+[m[32m    {[m
+[32m+[m[32m        $user = $request->user();[m
+[32m+[m
+[32m+[m[32m        // 管理者の場合は管理者用Controllerに処理を引き継ぐ[m
+[32m+[m[32m        if ($user->role === 'admin') {[m
+[32m+[m[32m            return app(AdminCorrectionRequestController::class)->index($request);[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        // 一般ユーザー以外のアクセスを禁止[m
+[32m+[m[32m        abort_unless($user->role === 'user', 403);[m
+[32m+[m
+[32m+[m[32m        // ログインユーザーの申請情報を取得[m
+[32m+[m[32m        $applications = AttendanceRequest::with('attendance')[m
+[32m+[m[32m            ->whereHas('attendance', function ($query) use ($user) {[m
+[32m+[m[32m                $query->where('user_id', $user->id);[m
+[32m+[m[32m            })[m
+[32m+[m[32m            ->orderByDesc('created_at')[m
+[32m+[m[32m            ->get();[m
+[32m+[m
+[32m+[m[32m        // Blade表示用のデータに整形[m
+[32m+[m[32m        $formattedApplications = $applications->map(function ($application) {[m
+[32m+[m[32m            return [[m
+[32m+[m[32m                'id' => $application->id,[m
+[32m+[m[32m                'approval_status' => $application->status === 0[m
+[32m+[m[32m                    ? '承認待ち'[m
+[32m+[m[32m                    : '承認済み',[m
+[32m+[m[32m                'date' => Carbon::parse($application->attendance->date)->format('Y/m/d'),[m
+[32m+[m[32m                'comment' => $application->comment,[m
+[32m+[m[32m                'application_date' => $application->created_at->format('Y/m/d'),[m
+[32m+[m[32m            ];[m
+         });[m
+ [m
+[31m-        return redirect('/stamp_correction_request/list');[m
+[32m+[m[32m        return view('user.user-application-list', [[m
+[32m+[m[32m            'user' => $user,[m
+[32m+[m[32m            'formattedApplications' => $formattedApplications,[m
+[32m+[m[32m        ]);[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    /**[m
+[32m+[m[32m     * 指定された勤怠修正申請の詳細画面を表示する[m
+[32m+[m[32m     *[m
+[32m+[m[32m     * @param Request $request HTTPリクエスト[m
+[32m+[m[32m     * @param int $id 勤怠修正申請ID[m
+[32m+[m[32m     * @return View 勤怠修正申請の詳細画面[m
+[32m+[m[32m     */[m
+[32m+[m[32m    public function show(Request $request, int $id): View[m
+[32m+[m[32m    {[m
+[32m+[m[32m        $user = $request->user();[m
+[32m+[m
+[32m+[m[32m        // 一般ユーザー以外のアクセスを禁止[m
+[32m+[m[32m        abort_unless($user->role === 'user', 403);[m
+[32m+[m
+[32m+[m[32m        // ログインユーザー本人の申請情報を取得[m
+[32m+[m[32m        $application = AttendanceRequest::with([[m
+[32m+[m[32m            'attendance.breaktimes',[m
+[32m+[m[32m            'breaktimes',[m
+[32m+[m[32m        ])[m
+[32m+[m[32m            ->whereHas('attendance', function ($query) use ($user) {[m
+[32m+[m[32m                $query->where('user_id', $user->id);[m
+[32m+[m[32m            })[m
+[32m+[m[32m            ->where('id', $id)[m
+[32m+[m[32m            ->firstOrFail();[m
+[32m+[m
+[32m+[m[32m        $attendance = $application->attendance;[m
+[32m+[m
+[32m+[m[32m        // 申請内容の休憩情報を表示用に整形[m
+[32m+[m[32m        $breaks = $application->breaktimes->map(function ($breaktime) {[m
+[32m+[m[32m            return [[m
+[32m+[m[32m                'break_in' => $breaktime->break_start[m
+[32m+[m[32m                    ? Carbon::parse($breaktime->break_start)->format('H:i')[m
+[32m+[m[32m                    : '',[m
+[32m+[m[32m                'break_out' => $breaktime->break_end[m
+[32m+[m[32m                    ? Carbon::parse($breaktime->break_end)->format('H:i')[m
+[32m+[m[32m                    : '',[m
+[32m+[m[32m            ];[m
+[32m+[m[32m        })->toArray();[m
+[32m+[m
+[32m+[m[32m        // 既存の勤怠詳細画面に渡すデータを作成[m
+[32m+[m[32m        $data = [[m
+[32m+[m[32m            'id' => $attendance->id,[m
+[32m+[m[32m            'year' => Carbon::parse($attendance->date)->format('Y年'),[m
+[32m+[m[32m            'date' => Carbon::parse($attendance->date)->format('m月d日'),[m
+[32m+[m[32m            'clock_in' => $application->clock_in[m
+[32m+[m[32m                ? Carbon::parse($application->clock_in)->format('H:i')[m
+[32m+[m[32m                : '',[m
+[32m+[m[32m            'clock_out' => $application->clock_out[m
+[32m+[m[32m                ? Carbon::parse($application->clock_out)->format('H:i')[m
+[32m+[m[32m                : '',[m
+[32m+[m[32m            'breaks' => $breaks,[m
+[32m+[m[32m            'comment' => $application->comment ?? '',[m
+[32m+[m[32m            'application' => $application,[m
+[32m+[m[32m        ];[m
+[32m+[m
+[32m+[m[32m        return view('user.user-detail', [[m
+[32m+[m[32m            'user' => $user,[m
+[32m+[m[32m            'data' => $data,[m
+[32m+[m[32m        ]);[m
+     }[m
+ }[m

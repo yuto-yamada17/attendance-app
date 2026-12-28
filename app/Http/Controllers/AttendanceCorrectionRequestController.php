@@ -10,11 +10,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 use App\Http\Controllers\AdminCorrectionRequestController;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 
 class AttendanceCorrectionRequestController extends Controller
 {
-    // 勤怠修正申請・管理者による直接修正
-    public function store(StoreAttendanceCorrectionRequest $request, int $id)
+    /**
+     * 一般ユーザーの勤怠修正申請、または管理者による勤怠情報の直接修正を行う
+     *
+     * @param StoreAttendanceCorrectionRequest $request 勤怠修正申請の入力リクエスト
+     * @param int $id 修正対象の勤怠ID
+     * @return RedirectResponse 勤怠詳細画面へのリダイレクト
+     */
+    public function store(StoreAttendanceCorrectionRequest $request, int $id): RedirectResponse
     {
         $user = $request->user();
         $validated = $request->validated();
@@ -40,18 +48,19 @@ class AttendanceCorrectionRequestController extends Controller
                 $attendance->breaktimes()->delete();
 
                 // 新しい休憩情報を保存
-                foreach ($validated['new_break_in'] ?? [] as $index => $breakIn) {
-                    $breakOut = $validated['new_break_out'][$index] ?? null;
-
-                    if (!$breakIn && !$breakOut) {
-                        continue;
-                    }
-
-                    $attendance->breaktimes()->create([
-                        'break_start' => $breakIn,
-                        'break_end' => $breakOut,
-                    ]);
-                }
+                collect($validated['new_break_in'] ?? [])
+                    ->map(function ($breakIn, $index) use ($validated) {
+                        return [
+                            'break_start' => $breakIn,
+                            'break_end' => $validated['new_break_out'][$index] ?? null,
+                        ];
+                    })
+                    ->filter(function ($break) {
+                        return $break['break_start'] || $break['break_end'];
+                    })
+                    ->each(function ($break) use ($attendance) {
+                        $attendance->breaktimes()->create($break);
+                    });
             });
 
             return redirect()->route('admin.attendance.detail', [
@@ -90,18 +99,19 @@ class AttendanceCorrectionRequestController extends Controller
             ]);
 
             // 申請用の休憩情報を保存
-            foreach ($validated['new_break_in'] ?? [] as $index => $breakIn) {
-                $breakOut = $validated['new_break_out'][$index] ?? null;
-
-                if (!$breakIn && !$breakOut) {
-                    continue;
-                }
-
-                $application->breaktimes()->create([
-                    'break_start' => $breakIn,
-                    'break_end' => $breakOut,
-                ]);
-            }
+            collect($validated['new_break_in'] ?? [])
+                ->map(function ($breakIn, $index) use ($validated) {
+                    return [
+                        'break_start' => $breakIn,
+                        'break_end' => $validated['new_break_out'][$index] ?? null,
+                    ];
+                })
+                ->filter(function ($break) {
+                    return $break['break_start'] || $break['break_end'];
+                })
+                ->each(function ($break) use ($application) {
+                    $application->breaktimes()->create($break);
+                });
         });
 
         return redirect()->route('attendance.detail', [
@@ -109,8 +119,13 @@ class AttendanceCorrectionRequestController extends Controller
         ]);
     }
 
-    // 修正申請一覧画面の表示
-    public function index(Request $request)
+    /**
+     * ログインユーザーの勤怠修正申請一覧画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @return View 勤怠修正申請一覧画面
+     */
+    public function index(Request $request): View
     {
         $user = $request->user();
 
@@ -149,8 +164,14 @@ class AttendanceCorrectionRequestController extends Controller
         ]);
     }
 
-    // 修正申請詳細画面の表示
-    public function show(Request $request, int $id)
+    /**
+     * 指定された勤怠修正申請の詳細画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @param int $id 勤怠修正申請ID
+     * @return View 勤怠修正申請の詳細画面
+     */
+    public function show(Request $request, int $id): View
     {
         $user = $request->user();
 

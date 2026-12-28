@@ -6,13 +6,21 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class AdminLoginRequest extends FormRequest
 {
-
+    /**
+     * リクエストを実行できるユーザーか確認する
+     *
+     * @return bool リクエストを実行できる場合はtrue
+     */
     public function authorize(): bool
     {
         return true;
     }
 
-    // バリデーションルールの設定
+    /**
+     * 管理者ログインのバリデーションルールを定義する
+     *
+     * @return array バリデーションルール
+     */
     public function rules(): array
     {
         return [
@@ -21,7 +29,11 @@ class AdminLoginRequest extends FormRequest
         ];
     }
 
-    //エラーメッセージの日本語化
+    /**
+     * 管理者ログインのバリデーションエラーメッセージを定義する
+     *
+     * @return array バリデーションエラーメッセージ
+     */
     public function messages(): array
     {
         return [

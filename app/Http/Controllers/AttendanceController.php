@@ -4,13 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use App\Models\Attendance;
 use App\Services\AttendanceService;
 
 class AttendanceController extends Controller
 {
-    // 勤怠登録画面の表示
-    public function index(Request $request)
+    /**
+     * 勤怠登録画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @return View 勤怠登録画面
+     */
+    public function index(Request $request): View
     {
         $user = $request->user();
 
@@ -47,8 +54,13 @@ class AttendanceController extends Controller
         ]);
     }
 
-    // 勤怠打刻処理
-    public function store(Request $request)
+    /**
+     * 出勤・休憩・退勤の打刻処理を行う
+     *
+     * @param Request $request HTTPリクエスト
+     * @return RedirectResponse 勤怠登録画面へのリダイレクト
+     */
+    public function store(Request $request): RedirectResponse
     {
         $request->validate([
             'action' => 'required|in:clock_in,break_in,break_out,clock_out',
@@ -126,9 +138,17 @@ class AttendanceController extends Controller
         return redirect()->route('attendance.index');
     }
 
-    // 勤怠一覧画面の表示
-    public function list(Request $request, AttendanceService $service)
-    {
+    /**
+     * ログインユーザーの月次勤怠一覧画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @param AttendanceService $service 勤怠情報を取得するサービス
+     * @return View 月次勤怠一覧画面
+     */
+    public function list(
+        Request $request,
+        AttendanceService $service
+    ): View {
         $user = $request->user();
 
         // 一般ユーザー以外のアクセスを禁止
@@ -163,9 +183,19 @@ class AttendanceController extends Controller
         ]);
     }
 
-    //勤怠詳細の表示
-    public function show(Request $request, int $id, AttendanceService $service)
-    {
+    /**
+     * 指定された勤怠情報の詳細画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @param int $id 勤怠ID
+     * @param AttendanceService $service 勤怠情報を取得するサービス
+     * @return View|RedirectResponse 勤怠詳細画面または管理者用詳細画面へのリダイレクト
+     */
+    public function show(
+        Request $request,
+        int $id,
+        AttendanceService $service
+    ): View|RedirectResponse {
         $user = $request->user();
 
         // 管理者の場合

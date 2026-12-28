@@ -6,11 +6,18 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use App\Services\AdminAttendanceService;
 use App\Models\Attendance;
+use Illuminate\Contracts\View\View;
 
 class AdminAttendanceController extends Controller
 {
-    // 管理者の日次勤怠一覧を表示
-    public function index(Request $request, AdminAttendanceService $service)
+    /**
+     * 管理者用の日次勤怠一覧画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @param AdminAttendanceService $service 勤怠情報を取得するサービス
+     * @return View 管理者用の日次勤怠一覧画面
+     */
+    public function index(Request $request, AdminAttendanceService $service): View
     {
         // 管理者権限を確認
         abort_unless($request->user()->role === 'admin', 403);
@@ -21,8 +28,14 @@ class AdminAttendanceController extends Controller
         return view('admin.admin-attendance-list', $attendances);
     }
 
-    // 管理者用の勤怠詳細画面を表示
-    public function show(Request $request, $id)
+    /**
+     * 指定された勤怠情報の詳細画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @param int $id 勤怠ID
+     * @return View 勤怠詳細画面
+     */
+    public function show(Request $request, int $id): View
     {
         abort_unless($request->user()?->role === 'admin', 403);
 

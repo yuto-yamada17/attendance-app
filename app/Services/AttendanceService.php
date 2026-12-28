@@ -7,7 +7,13 @@ use Carbon\Carbon;
 
 class AttendanceService
 {
-    // 指定月の勤怠情報を取得して表示用に整形
+    /**
+     * 指定月の勤怠情報を取得し、画面表示用に整形する
+     *
+     * @param int $userId 対象ユーザーのID
+     * @param Carbon $date 対象年月
+     * @return array 勤怠日、出退勤時刻、休憩時間、勤務時間を含む配列
+     */
     public function getAttendanceList(int $userId, Carbon $date): array
     {
         // 対象月の勤怠情報を取得
@@ -66,13 +72,24 @@ class AttendanceService
         })->toArray();
     }
 
-    // 分を時刻形式に変換
+    /**
+     * 分数を時と分の形式に変換する
+     *
+     * @param int $minutes 分数
+     * @return string 時間と分を表す文字列（HH:MM形式）
+     */
     private function formatMinutes(int $minutes): string
     {
         return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
     }
 
-    // 勤怠詳細画面に必要なデータを取得・整形
+    /**
+     * 指定された勤怠情報と休憩情報を取得し、詳細画面表示用に整形する
+     *
+     * @param int $userId 対象ユーザーのID
+     * @param int $attendanceId 対象の勤怠ID
+     * @return array|null 勤怠詳細情報を含む配列。勤怠情報が存在しない場合はnull
+     */
     public function getAttendanceDetail(int $userId, int $attendanceId): ?array
     {
         // 勤怠情報と休憩情報を取得

@@ -8,13 +8,22 @@ use Carbon\Carbon;
 
 class StoreAttendanceCorrectionRequest extends FormRequest
 {
+    /**
+     * リクエストを実行できるユーザーか確認する
+     *
+     * @return bool リクエストを実行できる場合はtrue
+     */
     public function authorize(): bool
     {
         return $this->user() !== null
             && in_array($this->user()->role, ['user', 'admin']);
     }
 
-    // バリデーションルール
+    /**
+     * 勤怠修正申請のバリデーションルールを定義する
+     *
+     * @return array バリデーションルール
+     */
     public function rules(): array
     {
         return [
@@ -31,7 +40,11 @@ class StoreAttendanceCorrectionRequest extends FormRequest
         ];
     }
 
-    // エラーメッセージ
+    /**
+     * バリデーションエラーメッセージを定義する
+     *
+     * @return array バリデーションエラーメッセージ
+     */
     public function messages(): array
     {
         return [
@@ -48,10 +61,15 @@ class StoreAttendanceCorrectionRequest extends FormRequest
         ];
     }
 
-    // 時刻の前後関係を確認
+    /**
+     * 出退勤時間と休憩時間の前後関係を確認する
+     *
+     * @param Validator $validator バリデーションを実行するValidator
+     * @return void
+     */
     public function withValidator(Validator $validator): void
     {
-        $validator->after(function ($validator) {
+        $validator->after(function (Validator $validator): void {
             // 基本のバリデーションに失敗している場合は終了
             if ($validator->errors()->isNotEmpty()) {
                 return;

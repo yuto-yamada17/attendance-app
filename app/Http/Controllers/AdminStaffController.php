@@ -5,11 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\User;
 use App\Services\AdminAttendanceService;
+use Illuminate\Contracts\View\View;
 
 class AdminStaffController extends Controller
 {
-    //スタッフ一覧の表示
-    public function index(Request $request)
+    /**
+     * 管理者用のスタッフ一覧画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @return View スタッフ一覧画面
+     */
+    public function index(Request $request): View
     {
         $user = $request->user();
 
@@ -22,12 +28,19 @@ class AdminStaffController extends Controller
         return view('admin.staff-list', compact('users'));
     }
 
-    //スタッフ別月次勤怠一覧を表示
+    /**
+     * 指定されたスタッフの月次勤怠一覧画面を表示する
+     *
+     * @param Request $request HTTPリクエスト
+     * @param int $id スタッフのユーザーID
+     * @param AdminAttendanceService $service 月次勤怠情報を取得するサービス
+     * @return View スタッフ別月次勤怠一覧画面
+     */
     public function show(
         Request $request,
         int $id,
         AdminAttendanceService $service
-    ) {
+    ): View {
         abort_unless($request->user()?->role === 'admin', 403);
 
         $user = User::where(

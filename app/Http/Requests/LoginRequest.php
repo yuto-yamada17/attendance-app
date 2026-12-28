@@ -6,7 +6,11 @@ use Laravel\Fortify\Http\Requests\LoginRequest as FortifyLoginRequest;
 
 class LoginRequest extends FortifyLoginRequest
 {
-    // バリデーションルールの設定
+    /**
+     * ログインのバリデーションルールを定義する
+     *
+     * @return array バリデーションルール
+     */
     public function rules(): array
     {
         return [
@@ -15,7 +19,11 @@ class LoginRequest extends FortifyLoginRequest
         ];
     }
 
-    // エラーメッセージの日本語化
+    /**
+     * ログインのバリデーションエラーメッセージを定義する
+     *
+     * @return array バリデーションエラーメッセージ
+     */
     public function messages(): array
     {
         return [

@@ -9,6 +9,7 @@ use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Http\Requests\LoginRequest;
 use App\Http\Responses\LoginResponse;
 use App\Http\Responses\LogoutResponse;
+use App\Http\Responses\RegisterResponse;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ use Laravel\Fortify\Fortify;
 use Laravel\Fortify\Http\Requests\LoginRequest as FortifyLoginRequest;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
+use Laravel\Fortify\Contracts\RegisterResponse as RegisterResponseContract;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -36,6 +38,12 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->bind(
             LogoutResponseContract::class,
             LogoutResponse::class
+        );
+
+        // 新規登録後のリダイレクト設定
+        $this->app->bind(
+            RegisterResponseContract::class,
+            RegisterResponse::class
         );
 
         // ログインのFormRequest設定
@@ -94,6 +102,11 @@ class FortifyServiceProvider extends ServiceProvider
         // 会員登録画面
         Fortify::registerView(function () {
             return view('user.register');
+        });
+
+        // メール認証誘導画面
+        Fortify::verifyEmailView(function () {
+            return view('auth.verify-email');
         });
     }
 }
